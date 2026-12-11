@@ -53,9 +53,9 @@ private:
     int EvalCondition2();
     int EvalCondition3();
     int EvalCondition4();
-    int TestPattern(int col, int row, bool direction);
+    int TestPattern(int col, int row, int colStep, int rowStep);
     
-    void InsertFormatString();
+    void InsertFormatString(int maskPattern);
     void InsertVersionInformation();
 
     void InsertByte(std::byte byte);

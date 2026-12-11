@@ -55,11 +55,12 @@ void QRMatrix::Init()
     AddDataBits();
 
     SelectMask();
-
-    InsertFormatString();
+    
+    InsertFormatString(m_MaskPattern);
     InsertVersionInformation();
-
+    
     RestoreModuleColors();
+    
     AddQuietZone();
 }
 
@@ -272,53 +273,6 @@ void QRMatrix::InsertByte(std::byte byte)
     }
 }
 
-// void QRMatrix::GetNextPos()
-// {
-//     int nextX;
-//     int nextY = m_DataInserter.posY + m_DataInserter.rowStep;
-
-//     if (m_DataInserter.currCol == 1)
-//         nextX = m_DataInserter.posX - 1;
-//     else if (m_DataInserter.posX == 0)
-//         nextX = m_DataInserter.posX + 1;
-
-//     // Reach top or bottom
-//     if (nextY == -1 || nextY == m_OriginalDimension) {
-//         nextY = m_DataInserter.posY;
-//         nextX = m_DataInserter.posX - 1;
-//         m_DataInserter.rowStep = -m_DataInserter.rowStep;
-//         return;
-//     }
-
-//     uint32_t nextModule = GetModule(nextX, nextY);
-//     // Non-empty module
-//     if (nextModule != GREY) {
-
-//         // Light or dark module
-//         if (nextModule == LIGHT || nextModule == DARK) {
-//             GetNextPos();
-//         }
-
-//         // Reserved module
-//         else if (nextModule == RESERVED) {
-//             // Format strings on the bottom of finder patterns
-//             if (nextY == 8) {
-//                 nextY = m_DataInserter.posY;
-//                 nextX = m_DataInserter.posX - 1;
-//                 m_DataInserter.rowStep = -m_DataInserter.rowStep;
-//             }
-
-//             else if ()
-//         }
-
-//     }
-
-
-//     // if (GetModule(nextX, nextY) != GREY) 
-
-//     m_DataInserter.posX = nextX;
-//     m_DataInserter.posY = nextY;
-// }
 
 void QRMatrix::GetNextPos()
 {
@@ -523,8 +477,16 @@ void QRMatrix::SelectMask()
 
     // Evaluate each mask function
     for (size_t i{0}; i < maskFunctions.size(); i++) {
+        m_TempMatrix = m_Matrix;
+
         maskFunctions[i](this);
+
+        InsertFormatString(i);
+        InsertVersionInformation();
+        RestoreModuleColors();
+
         penalties[i] = EvaluateMask();
+
         m_Matrix = m_TempMatrix;
     }
 
@@ -551,8 +513,6 @@ void QRMatrix::SelectMask()
 
 void QRMatrix::ApplyMask0()
 {
-    m_TempMatrix = m_Matrix;
-    
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension; col++) {
             if ((row + col) % 2 == 0) {
@@ -564,8 +524,6 @@ void QRMatrix::ApplyMask0()
 
 void QRMatrix::ApplyMask1()
 {
-    m_TempMatrix = m_Matrix;
-
     for (int row{0}; row < m_OriginalDimension; row+=2) {
         for (int col{0}; col < m_OriginalDimension; col++) {
             ToggleModule(col, row);
@@ -575,8 +533,6 @@ void QRMatrix::ApplyMask1()
 
 void QRMatrix::ApplyMask2()
 {
-    m_TempMatrix = m_Matrix;
-
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension; col+=3) {
             ToggleModule(col, row);
@@ -586,8 +542,6 @@ void QRMatrix::ApplyMask2()
 
 void QRMatrix::ApplyMask3()
 {
-    m_TempMatrix = m_Matrix;
-
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension; col++) {
             if ((row + col) % 3 == 0) {
@@ -599,8 +553,6 @@ void QRMatrix::ApplyMask3()
 
 void QRMatrix::ApplyMask4()
 {
-    m_TempMatrix = m_Matrix;
-
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension; col++) {
             if (((row/2) + (col/3)) % 2 == 0) {
@@ -612,8 +564,6 @@ void QRMatrix::ApplyMask4()
 
 void QRMatrix::ApplyMask5()
 {
-    m_TempMatrix = m_Matrix;
-
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension; col++) {
             if (((row*col)%2) + ((row*col)%3) == 0) {
@@ -625,8 +575,6 @@ void QRMatrix::ApplyMask5()
 
 void QRMatrix::ApplyMask6()
 {
-    m_TempMatrix = m_Matrix;
-
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension; col++) {
             if ((((row*col)%2) + ((row*col)%3)) % 2 == 0) {
@@ -638,8 +586,6 @@ void QRMatrix::ApplyMask6()
 
 void QRMatrix::ApplyMask7()
 {
-    m_TempMatrix = m_Matrix;
-
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension; col++) {
             if ((((row+col)%2) + ((row*col)%3)) % 2 == 0) {
@@ -652,22 +598,6 @@ void QRMatrix::ApplyMask7()
 int QRMatrix::EvaluateMask()
 {
     // Convert temporary light and dark colors to regular light and dark
-    for (int row{0}; row < m_OriginalDimension; row++) {
-        for (int col{0}; col < m_OriginalDimension; col++) {
-            uint32_t color = GetModule(col, row);
-
-            if (color == TEMP_LIGHT) {
-                DrawModule(col, row, LIGHT);
-            }
-            else if (color == TEMP_DARK) {
-                DrawModule(col, row, DARK);
-            }
-            else if (color == RESERVED) {
-                DrawModule(col, row, LIGHT);
-            }
-        }
-    }
-    
 
     // Condition 1:
     // Check each row, adding a penalty of 3 if there are five
@@ -675,7 +605,7 @@ int QRMatrix::EvaluateMask()
     // each following consecutive module. Do the same for each column
     int penalty1 = EvalCondition1(0);
     penalty1 += EvalCondition1(1);
-    
+
     // Condition 2:
     // Check for 2x2 blocks of the same module, adding a penalty of 3
     // for each one
@@ -692,7 +622,7 @@ int QRMatrix::EvaluateMask()
     // Condition 4:
     // Calculate penalty based on the ratio of light modules to dark modules
     int penalty4 = EvalCondition4();
-    
+
     int total = penalty1 + penalty2 + penalty3 + penalty4;
     
     return total;
@@ -764,7 +694,6 @@ int QRMatrix::EvalCondition1(bool dir)
 int QRMatrix::EvalCondition2()
 {
     int penalty = 0;
-
     for (int row{0}; row < m_OriginalDimension-1; row++) {
         for (int col{0}; col < m_OriginalDimension-1; col++) {
             uint32_t c1 = GetModule(col, row);
@@ -779,22 +708,21 @@ int QRMatrix::EvalCondition2()
     return penalty;
 }
 
-std::vector<uint32_t> p1{LIGHT,DARK,DARK,DARK,LIGHT,DARK,LIGHT,LIGHT,LIGHT,LIGHT};
-std::vector<uint32_t> p2{LIGHT,LIGHT,LIGHT,LIGHT,DARK,LIGHT,DARK,DARK,DARK,LIGHT};
 
 // direction: 0 = column-wise; 1 = row-wise
-int QRMatrix::TestPattern(int col, int row, bool direction)
+int QRMatrix::TestPattern(int col, int row, int colStep, int rowStep)
 {
-    bool match = true;
-    int c = col, r = row;
+    std::array<uint32_t, 11> p1{DARK,LIGHT,DARK,DARK,DARK,LIGHT,DARK,LIGHT,LIGHT,LIGHT,LIGHT};
+    std::array<uint32_t, 11> p2{LIGHT,LIGHT,LIGHT,LIGHT,DARK,LIGHT,DARK,DARK,DARK,LIGHT,DARK};
 
-    auto CheckForPattern = [&](const std::vector<uint32_t> pattern) {
+
+    auto CheckForPattern = [&](const std::array<uint32_t, 11>& pattern) {
+        bool match = true;
+        int c = col, r = row;
+
         for (int i{0}; i < pattern.size(); i++) {
-            if (direction == 0) {
-                c = col + i;
-            } else {
-                r = row + i;
-            }
+            c = col + (i*colStep);
+            r = row + (i*rowStep);
 
             if (GetModule(c, r) != pattern[i]) {
                 match = false;
@@ -825,14 +753,14 @@ int QRMatrix::EvalCondition3()
     // Search horizontally
     for (int row{0}; row < m_OriginalDimension; row++) {
         for (int col{0}; col < m_OriginalDimension-10; col++) {
-            penalty += TestPattern(col, row, 0);
+            penalty += TestPattern(col, row, 1, 0);
         }
     }
     
     // Search vertically
     for (int col{0}; col < m_OriginalDimension; col++) {
         for (int row{0}; row < m_OriginalDimension-10; row++) {
-            penalty += TestPattern(col, row, 1);
+            penalty += TestPattern(col, row, 0, 1);
         }
     }
 
@@ -840,7 +768,7 @@ int QRMatrix::EvalCondition3()
 }
 
 int QRMatrix::EvalCondition4()
-{
+{ 
     int totalModules = m_OriginalDimension*m_OriginalDimension;
     
     int nDarkModules = 0;
@@ -866,7 +794,7 @@ int QRMatrix::EvalCondition4()
 }
 
 
-void QRMatrix::InsertFormatString()
+void QRMatrix::InsertFormatString(int maskPattern)
 {
     uint8_t ecBits = 1;
     switch (m_EcLevel) {
@@ -876,7 +804,7 @@ void QRMatrix::InsertFormatString()
         case qr::EC_LEVEL::H: ecBits = 2; break;
     }
 
-    uint8_t formatString = (ecBits << 3) | (m_MaskPattern);
+    uint8_t formatString = (ecBits << 3) | (maskPattern);
 
     std::vector<uint8_t> fullFormatString = qrEc::GenerateErrorCorrectedFormatStr(formatString);
 
